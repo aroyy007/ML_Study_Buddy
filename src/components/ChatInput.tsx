@@ -1,8 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useCallback } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Send, Mic, MicOff, Loader2, Image as ImageIcon, X } from "lucide-react";
+import { IconClose, IconPhoto, IconSend, IconSpinner, IconVoice, IconVoiceOff } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import VoiceWaveform from "./VoiceWaveform";
 import { transcribeAudio } from "@/lib/api";
@@ -151,61 +150,33 @@ export default function ChatInput({
       />
 
       {/* Image preview */}
-      <AnimatePresence>
-        {imagePreview && (
-          <motion.div
-            initial={{ opacity: 0, y: 20, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 10, scale: 0.95 }}
-            className="absolute -top-24 left-0 z-10"
-          >
-            <div className="relative inline-block">
-              <img
-                src={imagePreview}
-                alt="Selected"
-                className="h-20 w-auto rounded-lg border border-border shadow-lg object-cover"
-              />
-              <button
-                onClick={clearSelectedImage}
-                className="absolute -top-2 -right-2 h-5 w-5 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center hover:bg-destructive/90"
-              >
-                <X className="h-3 w-3" />
-              </button>
-              <div className="absolute bottom-0 left-0 right-0 bg-background/80 backdrop-blur-sm text-[10px] text-center py-0.5 rounded-b-lg">
-                Image attached
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {imagePreview && (
+        <div className="mb-2 flex items-center gap-3 rounded-xl border border-border bg-card p-2 pr-3">
+          <img src={imagePreview} alt="Selected image preview" className="h-14 w-14 rounded-lg object-cover" />
+          <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{selectedImage?.name}</span>
+          <button type="button" onClick={clearSelectedImage} aria-label="Remove image" className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
+            <IconClose className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
-      <AnimatePresence>
-        {isRecording && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 20 }}
-            className="absolute -top-16 left-0 right-0 flex items-center justify-center"
-          >
-            <div className="bg-background/95 backdrop-blur-xl rounded-full px-6 py-2 border border-border shadow-lg">
-              <VoiceWaveform isRecording={isRecording} audioStream={audioStream} />
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {isRecording && (
+        <div className="mb-2 flex items-center justify-center gap-3 rounded-xl border border-border bg-card px-4 py-2 text-sm text-muted-foreground" role="status">
+          <VoiceWaveform isRecording={isRecording} audioStream={audioStream} />
+          Listening. Release to transcribe.
+        </div>
+      )}
 
-      <motion.div
-        className="relative flex items-end gap-2 p-3 rounded-2xl bg-muted/50 border border-border/50 focus-within:border-foreground/30 transition-colors"
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-      >
+      <div className="relative flex items-end gap-1.5 rounded-2xl border border-border bg-card p-2 shadow-sm transition-colors focus-within:border-foreground/40 focus-within:ring-2 focus-within:ring-foreground/10">
         {/* Voice input button */}
         <Button
           variant="ghost"
           size="icon"
+          aria-label={isRecording ? "Release to stop recording" : "Hold to record a question"}
+          title="Hold to record"
           className={`shrink-0 h-10 w-10 rounded-xl transition-colors ${isRecording
             ? "bg-destructive/10 text-destructive hover:bg-destructive/20"
-            : "hover:bg-muted"
+            : "text-muted-foreground hover:bg-muted hover:text-foreground"
             }`}
           onMouseDown={startRecording}
           onMouseUp={stopRecording}
@@ -215,9 +186,9 @@ export default function ChatInput({
           disabled={disabled}
         >
           {isRecording ? (
-            <MicOff className="h-5 w-5" />
+            <IconVoiceOff className="h-5 w-5" />
           ) : (
-            <Mic className="h-5 w-5" />
+            <IconVoice className="h-5 w-5" />
           )}
         </Button>
 
@@ -231,9 +202,10 @@ export default function ChatInput({
             }`}
           onClick={() => fileInputRef.current?.click()}
           disabled={disabled || isLoading}
-          title="Upload image for OCR"
+          title="Ask with an image"
+          aria-label="Attach an image"
         >
-          <ImageIcon className="h-5 w-5" />
+          <IconPhoto className="h-5 w-5" />
         </Button>
 
         {/* Textarea */}
@@ -243,49 +215,40 @@ export default function ChatInput({
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={selectedImage ? "Ask about this image (optional)..." : "Ask anything about ML, AI, deep learning..."}
+            placeholder={selectedImage ? "Add a question about this image (optional)" : "Ask a question"}
             disabled={disabled || isLoading}
             rows={1}
-            className="w-full resize-none bg-transparent border-0 outline-none text-foreground placeholder:text-muted-foreground/50 py-2 pr-12 max-h-[200px] scrollbar-thin"
+            aria-label="Your question"
+            className="w-full resize-none border-0 bg-transparent py-2.5 pr-14 text-[15px] leading-snug text-foreground outline-none placeholder:text-muted-foreground max-h-[200px]"
           />
 
           {/* Character counter */}
-          <div
-            className={`absolute right-0 bottom-0 text-[10px] px-2 py-1 ${isOverLimit ? "text-destructive" : "text-muted-foreground/50"
-              }`}
-          >
-            {charCount}/{MAX_CHARS}
-          </div>
+          {charCount > MAX_CHARS * 0.8 && (
+            <div className={`absolute bottom-0 right-0 px-2 py-1 text-xs ${isOverLimit ? "text-destructive" : "text-muted-foreground"}`}>
+              {charCount}/{MAX_CHARS}
+            </div>
+          )}
         </div>
 
-        {/* Send button */}
+        {/* IconSend button */}
         <Button
           onClick={handleSubmit}
           disabled={!canSubmit || isLoading || disabled}
           size="icon"
-          className="shrink-0 h-10 w-10 rounded-xl bg-foreground text-background hover:bg-foreground/90 disabled:opacity-50"
+          aria-label="Send question"
+          className="shrink-0 h-10 w-10 rounded-xl"
         >
           {isLoading || isTranscribing ? (
-            <Loader2 className="h-5 w-5 animate-spin" />
+            <IconSpinner className="h-5 w-5 animate-spin" />
           ) : (
-            <Send className="h-5 w-5" />
+            <IconSend className="h-5 w-5" />
           )}
         </Button>
-      </motion.div>
-
-      {/* Keyboard shortcut hint */}
-      <div className="flex items-center justify-center gap-4 mt-2 text-[10px] text-muted-foreground/50">
-        <span>
-          <kbd className="px-1.5 py-0.5 rounded bg-muted text-[10px]">Enter</kbd> to send
-        </span>
-        <span>
-          <kbd className="px-1.5 py-0.5 rounded bg-muted text-[10px]">Shift + Enter</kbd> for new line
-        </span>
-        <span>
-          <kbd className="px-1.5 py-0.5 rounded bg-muted text-[10px]">📷</kbd> for image query
-        </span>
       </div>
+
+      <p className="mt-2 text-center text-xs text-muted-foreground">
+        <span className="hidden sm:inline">Enter to send, Shift + Enter for a new line. </span>Answers can be wrong, so check the sources.
+      </p>
     </div>
   );
 }
-

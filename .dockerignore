@@ -1,0 +1,12 @@
+.env
+.env.*
+backend/.env
+**/.env
+node_modules
+.next
+.git
+__pycache__
+*.ipynb
+notebook
+public
+src

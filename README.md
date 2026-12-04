@@ -22,10 +22,10 @@ ML Study Buddy is a full-stack application that combines a **Next.js frontend** 
 │   Frontend      │    │    Backend      │    │   AI Services   │
 │   (Next.js)     │◄──►│   (FastAPI)     │◄──►│   (Groq/HF)     │
 │                 │    │                 │    │                 │
-│ • React UI      │    │ • RAG Pipeline  │    │ • Llama 3.3 70B │
+│ • React UI      │    │ • RAG Pipeline  │    │ • gpt-oss-120b  │
 │ • Voice Input   │    │ • Vector Store  │    │ • Whisper STT   │
-│ • Chat Interface│    │ • OCR Processing│    │ • SpeechT5 TTS  │
-│ • File Upload   │    │ • Voice Handler │    │ • TrOCR         │
+│ • Chat Interface│    │ • Vision Input  │    │ • Llama 4 Vision│
+│ • File Upload   │    │ • SSE Streaming │    │ • (all on Groq) │
 └─────────────────┘    └─────────────────┘    └─────────────────┘
 ```
 
@@ -69,21 +69,20 @@ Documents → Synthetic Queries → Training Pairs → Contrastive Learning → 
 ### Backend (Python FastAPI)
 - **Framework**: FastAPI with Uvicorn
 - **RAG**: LangChain, FAISS, HuggingFace
-- **LLM**: Groq (Llama 3.3 70B Versatile)
+- **LLM**: Groq (`openai/gpt-oss-120b`, configurable via `LLM_MODEL`)
 - **Embeddings**: sentence-transformers/all-MiniLM-L6-v2
-- **OCR**: TrOCR (microsoft/trocr-base-printed)
-- **Voice**: Whisper (openai/whisper-small), SpeechT5
+- **Vision/OCR**: Groq-hosted Llama 4 Scout (`VISION_MODEL`)
+- **Voice**: Groq-hosted Whisper (`whisper-large-v3-turbo`); spoken replies use the browser's Web Speech API
 - **Deployment**: Local or cloud hosting
 
 ### AI Models Used
 
 | Component | Model | Purpose | Why This Model |
 |-----------|-------|---------|----------------|
-| **LLM** | Llama 3.3 70B (Groq) | Answer generation | Fast inference, high quality, free tier |
+| **LLM** | gpt-oss-120b (Groq) | Answer generation | Fast inference, high quality, free tier |
 | **Embeddings** | all-MiniLM-L6-v2 | Document/query encoding | Balanced speed/quality, 384 dimensions |
-| **STT** | Whisper Small | Speech transcription | Robust multilingual, good accuracy |
-| **TTS** | SpeechT5 | Speech synthesis | Open source, customizable voice |
-| **OCR** | TrOCR Base | Image text extraction | Transformer-based, handles printed text |
+| **STT** | Whisper large-v3-turbo (Groq) | Speech transcription | Hosted, no local model to load |
+| **Vision** | Llama 4 Scout (Groq) | Reading text/diagrams in images | Replaces TrOCR; handles full pages |
 
 ## 📁 Project Structure
 
@@ -115,11 +114,12 @@ ml-study-buddy/
 │   │   ├── chain.py                # RAG chain logic
 │   │   └── vector_store.py         # FAISS management
 │   ├── 📁 voice/
-│   │   ├── handler.py              # Voice processing
-│   │   ├── stt.py                  # Speech-to-text
-│   │   └── tts.py                  # Text-to-speech
-│   ├── 📁 ocr/
-│   │   └── processor.py            # Image OCR
+│   │   └── stt.py                  # Speech-to-text (Groq Whisper)
+│   ├── 📁 vision/
+│   │   └── extractor.py            # Image understanding (Groq vision)
+│   ├── 📁 eval/
+│   │   ├── golden_set.json         # 30 ML questions + expected keywords
+│   │   └── run_eval.py             # Retrieval hit rate / citation check
 │   ├── 📁 faiss_index/             # Vector database
 │   └── requirements.txt            # Python dependencies
 │
@@ -135,7 +135,7 @@ ml-study-buddy/
 graph TD
     A[Upload Document] --> B{File Type?}
     B -->|PDF| C[PyMuPDF Extract]
-    B -->|Image| D[TrOCR Extract]
+    B -->|Image| D[Vision model extract]
     B -->|URL| E[Web Scrape]
     C --> F[Text Chunking]
     D --> F
@@ -151,7 +151,7 @@ graph TD
     A[User Query] --> B{Input Type?}
     B -->|Text| C[Direct Processing]
     B -->|Voice| D[Whisper STT]
-    B -->|Image| E[TrOCR + Query]
+    B -->|Image| E[Vision model + Query]
     C --> F[Embed Query]
     D --> F
     E --> F
@@ -263,10 +263,11 @@ npm run dev
 
 ### Core Endpoints
 - `GET /health` - System health check
-- `POST /query` - Text-based RAG query
+- `POST /query` - Text-based RAG query (answer + numbered sources)
+- `POST /query/stream` - Same, streamed over Server-Sent Events (`sources`, `token`, `done`)
+- `POST /query-image` - Image (vision model) + optional question
 - `POST /transcribe` - Audio transcription
-- `POST /voice-query` - Voice-based RAG query
-- `POST /upload` - Document upload
+- `POST /upload` - PDF upload, **requires `X-Admin-Token`** (disabled unless `ADMIN_TOKEN` is set)
 - `DELETE /session/{id}` - Clear chat session
 
 ### Request/Response Examples
@@ -278,12 +279,11 @@ curl -X POST "http://localhost:8000/query" \
   -d '{"question": "What is gradient descent?", "session_id": "user123"}'
 ```
 
-#### Voice Query
+#### Streaming Query
 ```bash
-curl -X POST "http://localhost:8000/voice-query" \
-  -F "audio=@recording.wav" \
-  -F "session_id=voice123" \
-  -F "generate_audio=true"
+curl -N -X POST "http://localhost:8000/query/stream" \
+  -H "Content-Type: application/json" \
+  -d '{"question": "What is gradient descent?", "session_id": "user123"}'
 ```
 
 ## 🌐 Deployment
@@ -296,16 +296,19 @@ curl -X POST "http://localhost:8000/voice-query" \
 
 2. **Upload Files**:
    ```
-   app.py                 # FastAPI entry point
+   app.py                 # Thin entry point; the API lives in backend/main.py
    Dockerfile             # Docker configuration
    requirements-hf.txt    # Python dependencies
    README.md              # Readme for HF Space
    backend/               # Backend modules
-   faiss_index/           # Pre-built vector index
+   backend/faiss_index/   # Pre-built vector index (Git LFS)
    ```
 
 3. **Set Secrets** (Settings → Repository secrets):
    - `GROQ_API_KEY` - Your Groq API key
+   - `ALLOWED_ORIGINS` - your frontend origin, e.g. `https://your-app.vercel.app` (**required**; CORS no longer allows `*`)
+   - `ADMIN_TOKEN` - optional, enables `POST /upload`
+   - Variables (not secrets): `LLM_MODEL`, `RATE_LIMIT_PER_MINUTE`
 
 4. **Your API URL**: `https://YOUR-USERNAME-your-space-name.hf.space`
 
@@ -337,6 +340,18 @@ jupyter notebook notebook/ML_RAG_System_v1_0.ipynb
 # Run v2.0 (Fine-Tuning Pipeline)
 jupyter notebook notebook/ML_RAG_System_v2_FineTuned.ipynb
 ```
+
+### Evaluating retrieval quality
+```bash
+cd backend
+python eval/run_eval.py            # retrieval hit rate only (free)
+python eval/run_eval.py --answers  # also checks answers cite [n] sources (uses Groq quota)
+```
+Re-run after changing the model, embeddings, chunking or prompt.
+
+### Security notes
+- CORS is limited to `ALLOWED_ORIGINS`; `/query*` and `/transcribe` are rate limited per IP.
+- The FAISS index is loaded with `allow_dangerous_deserialization=True` (pickle). Only load an `index.pkl` you built yourself.
 
 ### Testing the System
 1. **Health Check**: Verify backend is running

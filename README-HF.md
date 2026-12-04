@@ -11,7 +11,7 @@ license: mit
 
 # ML Study Buddy API
 
-A RAG-based Q&A system for machine learning topics using Llama 3.3 70B.
+A RAG-based Q&A system for machine learning topics using gpt-oss-120b.
 
 ## Features
 
@@ -49,7 +49,7 @@ Set these in Space Settings → Repository secrets:
 
 ## Models Used
 
-- **LLM**: Llama 3.3 70B (Groq)
+- **LLM**: gpt-oss-120b (Groq)
 - **Embeddings**: all-MiniLM-L6-v2
 - **STT**: Whisper Small
 - **TTS**: SpeechT5

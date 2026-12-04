@@ -13,20 +13,11 @@ interface ThemeContextType {
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>("dark");
-  const [mounted, setMounted] = useState(false);
+  const [theme, setThemeState] = useState<Theme>("light");
 
+  // The inline script in layout.tsx already set the <html> class; just mirror it into state.
   useEffect(() => {
-    setMounted(true);
-    const stored = localStorage.getItem("ml-study-buddy-theme") as Theme | null;
-    if (stored) {
-      setThemeState(stored);
-      document.documentElement.classList.toggle("dark", stored === "dark");
-    } else {
-      const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-      setThemeState(prefersDark ? "dark" : "light");
-      document.documentElement.classList.toggle("dark", prefersDark);
-    }
+    setThemeState(document.documentElement.classList.contains("dark") ? "dark" : "light");
   }, []);
 
   const setTheme = (newTheme: Theme) => {

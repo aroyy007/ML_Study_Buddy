@@ -1,25 +1,15 @@
-# Speech-to-Text using HuggingFace Whisper
-import torch
-from transformers import pipeline
+# Speech-to-text via Groq-hosted Whisper (no local model, no torch needed for this)
+from groq import Groq
+
 
 class SpeechToText:
-    """Speech-to-text using HuggingFace Whisper."""
-
-    def __init__(self):
-        self._pipe = None
-
-    @property
-    def pipe(self):
-        if self._pipe is None:
-            print("🔄 Loading Whisper model...")
-            self._pipe = pipeline(
-                "automatic-speech-recognition",
-                model="openai/whisper-small",
-                device="cuda" if torch.cuda.is_available() else "cpu"
-            )
-            print("✅ Whisper model loaded")
-        return self._pipe
+    def __init__(self, api_key: str, model: str = "whisper-large-v3-turbo"):
+        self._client = Groq(api_key=api_key)
+        self._model = model
 
     def transcribe(self, audio_path: str) -> str:
-        result = self.pipe(audio_path)
-        return result["text"]
+        with open(audio_path, "rb") as f:
+            result = self._client.audio.transcriptions.create(
+                file=(audio_path, f.read()), model=self._model, response_format="text", language="en"
+            )
+        return (result if isinstance(result, str) else getattr(result, "text", "")).strip()
