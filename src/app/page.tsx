@@ -1,34 +1,27 @@
-"use client";
-
 import { ThemeProvider } from "@/context/ThemeContext";
 import Navbar from "@/components/landing/navbar";
 import Hero from "@/components/landing/hero";
-import MacbookDemo from "@/components/landing/macbook-demo";
+import DemoSection from "@/components/landing/demo-section";
 import Features from "@/components/landing/features";
 import HowItWorks from "@/components/landing/how-it-works";
-import FinalCTA from "@/components/landing/final-cta";
 import Footer from "@/components/landing/footer";
-
-function LandingPage() {
-  return (
-    <div className="relative min-h-screen bg-background">
-      <Navbar />
-      <main>
-        <Hero />
-        <MacbookDemo />
-        <Features />
-        <HowItWorks />
-        {/* <FinalCTA /> */}
-      </main>
-      <Footer />
-    </div>
-  );
-}
 
 export default function Home() {
   return (
     <ThemeProvider>
-      <LandingPage />
+      {/* Framed page: a ruled column with hatched gutters on wide screens */}
+      <div className="hatch min-h-screen">
+        <div className="mx-auto min-h-screen max-w-6xl border-x border-border bg-background shadow-[0_0_80px_-20px_rgba(0,0,0,0.18)]">
+          <Navbar />
+          <main>
+            <Hero />
+            <DemoSection />
+            <Features />
+            <HowItWorks />
+          </main>
+          <Footer />
+        </div>
+      </div>
     </ThemeProvider>
   );
 }

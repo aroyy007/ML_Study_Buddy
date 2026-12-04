@@ -1,23 +1,62 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Message, Source } from "@/components/MessageBubble";
 import { ChatSession } from "@/components/Sidebar";
 
 const STORAGE_KEY = "ml-study-buddy-chats";
 
+interface StoredMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  timestamp: string;
+  sources?: Source[];
+}
+
 interface StoredSession {
   id: string;
   title: string;
-  messages: Array<{
-    id: string;
-    role: "user" | "assistant";
-    content: string;
-    timestamp: string;
-    sources?: Source[];
-  }>;
+  messages: StoredMessage[];
   createdAt: string;
   updatedAt: string;
+}
+
+function readStorage(): StoredSession[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as StoredSession[]) : [];
+  } catch (e) {
+    console.error("Failed to parse stored sessions:", e);
+    return [];
+  }
+}
+
+function writeStorage(sessions: StoredSession[]) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
+  } catch (e) {
+    console.error("Failed to save sessions:", e);
+  }
+}
+
+function toChatSessions(stored: StoredSession[]): ChatSession[] {
+  return stored
+    .map((s) => ({
+      id: s.id,
+      title: s.title,
+      preview: s.messages[s.messages.length - 1]?.content.slice(0, 100) || "",
+      timestamp: new Date(s.updatedAt),
+      messageCount: s.messages.length,
+    }))
+    .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
+}
+
+function toStoredMessages(messages: Message[]): StoredMessage[] {
+  return messages.map(({ isStreaming: _isStreaming, ...m }) => ({
+    ...m,
+    timestamp: m.timestamp.toISOString(),
+  }));
 }
 
 export function useChatStorage() {
@@ -26,187 +65,122 @@ export function useChatStorage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
 
-  // Load sessions from localStorage
+  // Refs hold the latest values so callbacks never act on a stale session id.
+  const sessionIdRef = useRef<string | null>(null);
+  const messagesRef = useRef<Message[]>([]);
+
+  const applyMessages = useCallback((next: Message[]) => {
+    messagesRef.current = next;
+    setMessages(next);
+  }, []);
+
+  const applySessionId = useCallback((id: string | null) => {
+    sessionIdRef.current = id;
+    setCurrentSessionId(id);
+  }, []);
+
   useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      try {
-        const parsedSessions: StoredSession[] = JSON.parse(stored);
-        const chatSessions: ChatSession[] = parsedSessions.map((s) => ({
-          id: s.id,
-          title: s.title,
-          preview: s.messages[s.messages.length - 1]?.content.slice(0, 100) || "",
-          timestamp: new Date(s.updatedAt),
-          messageCount: s.messages.length,
-        }));
-        setSessions(chatSessions.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime()));
-      } catch (e) {
-        console.error("Failed to parse stored sessions:", e);
-      }
-    }
+    setSessions(toChatSessions(readStorage()));
     setIsLoaded(true);
   }, []);
 
-  // Load messages for current session
-  useEffect(() => {
-    if (!currentSessionId) {
-      setMessages([]);
-      return;
-    }
-
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      try {
-        const parsedSessions: StoredSession[] = JSON.parse(stored);
-        const session = parsedSessions.find((s) => s.id === currentSessionId);
-        if (session) {
-          setMessages(
-            session.messages.map((m) => ({
-              ...m,
-              timestamp: new Date(m.timestamp),
-            }))
-          );
-        }
-      } catch (e) {
-        console.error("Failed to load session messages:", e);
-      }
-    }
-  }, [currentSessionId]);
-
-  const saveToStorage = useCallback((sessionsToSave: StoredSession[]) => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(sessionsToSave));
+  /** Write the current in-memory messages into the stored session. */
+  const persist = useCallback(() => {
+    const id = sessionIdRef.current;
+    if (!id) return;
+    const stored = readStorage();
+    const idx = stored.findIndex((s) => s.id === id);
+    const msgs = messagesRef.current;
+    const firstUser = msgs.find((m) => m.role === "user");
+    const now = new Date().toISOString();
+    const title =
+      idx !== -1
+        ? stored[idx].title
+        : firstUser
+        ? firstUser.content.slice(0, 50) + (firstUser.content.length > 50 ? "..." : "")
+        : "New Chat";
+    const session: StoredSession = {
+      id,
+      title,
+      messages: toStoredMessages(msgs),
+      createdAt: idx !== -1 ? stored[idx].createdAt : now,
+      updatedAt: now,
+    };
+    if (idx !== -1) stored[idx] = session;
+    else stored.unshift(session);
+    writeStorage(stored);
+    setSessions(toChatSessions(stored));
   }, []);
+
+  /** Returns the active session id, creating a new session first if there is none. */
+  const ensureSession = useCallback((): string => {
+    if (sessionIdRef.current) return sessionIdRef.current;
+    const id = `chat-${Date.now()}`;
+    applySessionId(id);
+    return id;
+  }, [applySessionId]);
 
   const createNewChat = useCallback(() => {
-    const newId = `chat-${Date.now()}`;
-    setCurrentSessionId(newId);
-    setMessages([]);
-    return newId;
-  }, []);
+    const id = `chat-${Date.now()}`;
+    applySessionId(id);
+    applyMessages([]);
+    return id;
+  }, [applySessionId, applyMessages]);
 
   const addMessage = useCallback(
     (message: Message) => {
-      setMessages((prev) => {
-        const newMessages = [...prev, message];
-
-        // Update storage
-        const stored = localStorage.getItem(STORAGE_KEY);
-        let parsedSessions: StoredSession[] = stored ? JSON.parse(stored) : [];
-
-        let sessionId = currentSessionId;
-        if (!sessionId) {
-          sessionId = `chat-${Date.now()}`;
-          setCurrentSessionId(sessionId);
-        }
-
-        const existingIndex = parsedSessions.findIndex((s) => s.id === sessionId);
-        const title =
-          message.role === "user" && (existingIndex === -1 || parsedSessions[existingIndex]?.messages.length === 0)
-            ? message.content.slice(0, 50) + (message.content.length > 50 ? "..." : "")
-            : existingIndex !== -1
-            ? parsedSessions[existingIndex].title
-            : "New Chat";
-
-        const sessionData: StoredSession = {
-          id: sessionId,
-          title,
-          messages: newMessages.map((m) => ({
-            ...m,
-            timestamp: m.timestamp.toISOString(),
-          })),
-          createdAt:
-            existingIndex !== -1
-              ? parsedSessions[existingIndex].createdAt
-              : new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        };
-
-        if (existingIndex !== -1) {
-          parsedSessions[existingIndex] = sessionData;
-        } else {
-          parsedSessions.unshift(sessionData);
-        }
-
-        saveToStorage(parsedSessions);
-
-        // Update sessions list
-        const chatSessions: ChatSession[] = parsedSessions.map((s) => ({
-          id: s.id,
-          title: s.title,
-          preview: s.messages[s.messages.length - 1]?.content.slice(0, 100) || "",
-          timestamp: new Date(s.updatedAt),
-          messageCount: s.messages.length,
-        }));
-        setSessions(chatSessions.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime()));
-
-        return newMessages;
-      });
+      ensureSession();
+      applyMessages([...messagesRef.current, message]);
+      persist();
     },
-    [currentSessionId, saveToStorage]
+    [ensureSession, applyMessages, persist]
   );
 
+  /** Patch the last message. Pass persistNow=false for high-frequency updates (streaming tokens). */
   const updateLastMessage = useCallback(
-    (updates: Partial<Message>) => {
-      setMessages((prev) => {
-        const newMessages = [...prev];
-        if (newMessages.length > 0) {
-          newMessages[newMessages.length - 1] = {
-            ...newMessages[newMessages.length - 1],
-            ...updates,
-          };
-
-          // Update storage
-          const stored = localStorage.getItem(STORAGE_KEY);
-          if (stored && currentSessionId) {
-            const parsedSessions: StoredSession[] = JSON.parse(stored);
-            const sessionIndex = parsedSessions.findIndex(
-              (s) => s.id === currentSessionId
-            );
-            if (sessionIndex !== -1) {
-              parsedSessions[sessionIndex].messages = newMessages.map((m) => ({
-                ...m,
-                timestamp: m.timestamp.toISOString(),
-              }));
-              parsedSessions[sessionIndex].updatedAt = new Date().toISOString();
-              saveToStorage(parsedSessions);
-            }
-          }
-        }
-        return newMessages;
-      });
+    (updates: Partial<Message>, persistNow = true) => {
+      const current = messagesRef.current;
+      if (current.length === 0) return;
+      const next = [...current];
+      next[next.length - 1] = { ...next[next.length - 1], ...updates };
+      applyMessages(next);
+      if (persistNow) persist();
     },
-    [currentSessionId, saveToStorage]
+    [applyMessages, persist]
+  );
+
+  /** Drop the last `count` messages (used by "Try again" so the question isn't duplicated). */
+  const removeLastMessages = useCallback(
+    (count: number) => {
+      applyMessages(messagesRef.current.slice(0, Math.max(0, messagesRef.current.length - count)));
+      persist();
+    },
+    [applyMessages, persist]
   );
 
   const deleteSession = useCallback(
     (id: string) => {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        const parsedSessions: StoredSession[] = JSON.parse(stored);
-        const filtered = parsedSessions.filter((s) => s.id !== id);
-        saveToStorage(filtered);
-
-        const chatSessions: ChatSession[] = filtered.map((s) => ({
-          id: s.id,
-          title: s.title,
-          preview: s.messages[s.messages.length - 1]?.content.slice(0, 100) || "",
-          timestamp: new Date(s.updatedAt),
-          messageCount: s.messages.length,
-        }));
-        setSessions(chatSessions.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime()));
-
-        if (currentSessionId === id) {
-          setCurrentSessionId(null);
-          setMessages([]);
-        }
+      const filtered = readStorage().filter((s) => s.id !== id);
+      writeStorage(filtered);
+      setSessions(toChatSessions(filtered));
+      if (sessionIdRef.current === id) {
+        applySessionId(null);
+        applyMessages([]);
       }
     },
-    [currentSessionId, saveToStorage]
+    [applySessionId, applyMessages]
   );
 
-  const selectSession = useCallback((id: string) => {
-    setCurrentSessionId(id);
-  }, []);
+  const selectSession = useCallback(
+    (id: string) => {
+      const session = readStorage().find((s) => s.id === id);
+      applySessionId(id);
+      applyMessages(
+        session ? session.messages.map((m) => ({ ...m, timestamp: new Date(m.timestamp) })) : []
+      );
+    },
+    [applySessionId, applyMessages]
+  );
 
   return {
     sessions,
@@ -214,8 +188,10 @@ export function useChatStorage() {
     messages,
     isLoaded,
     createNewChat,
+    ensureSession,
     addMessage,
     updateLastMessage,
+    removeLastMessages,
     deleteSession,
     selectSession,
   };

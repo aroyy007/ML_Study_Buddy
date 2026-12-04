@@ -1,174 +1,71 @@
 "use client";
 
-import React, { useState } from "react";
 import Link from "next/link";
-import { motion, AnimatePresence } from "framer-motion";
-import { Brain, Moon, Sun, Menu, X } from "lucide-react";
+import { useState } from "react";
+import { IconClose, IconMenu, IconMoon, IconSun } from "@/components/icons";
+import { Logo } from "@/components/brand/Logo";
 import { useTheme } from "@/context/ThemeContext";
 import { Button } from "@/components/ui/button";
 
-const navLinks = [
-    { name: "Features", href: "#features" },
-    { name: "How It Works", href: "#how-it-works" },
-    { name: "About", href: "#about" },
+const links = [
+  { name: "Example", href: "#demo" },
+  { name: "Features", href: "#features" },
+  { name: "How it works", href: "#how-it-works" },
 ];
 
+export function ThemeToggle() {
+  const { theme, toggleTheme } = useTheme();
+  return (
+    <Button variant="ghost" size="icon" onClick={toggleTheme} aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>
+      {theme === "dark" ? <IconSun className="h-5 w-5" /> : <IconMoon className="h-5 w-5" />}
+    </Button>
+  );
+}
+
 export default function Navbar() {
-    const { theme, toggleTheme } = useTheme();
-    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [open, setOpen] = useState(false);
 
-    return (
-        <>
-            <header className="fixed top-0 left-0 right-0 z-50 backdrop-blur-xl bg-background/80 border-b border-border/50">
-                <nav className="max-w-7xl mx-auto px-4 md:px-6 h-16 flex items-center justify-between">
-                    {/* Logo */}
-                    <Link href="/" className="flex items-center gap-2 group">
-                        <motion.div
-                            className="relative"
-                            whileHover={{ scale: 1.05 }}
-                            whileTap={{ scale: 0.95 }}
-                        >
-                            <div className="absolute inset-0 bg-foreground/20 rounded-full blur-lg opacity-0 group-hover:opacity-100 transition-opacity" />
-                            <Brain className="h-8 w-8 text-foreground relative z-10" />
-                        </motion.div>
-                        <span className="text-lg font-semibold tracking-tight">ML Study Buddy</span>
-                    </Link>
+  return (
+    <header className="sticky top-0 z-50 border-b border-border/60 bg-background/85 backdrop-blur-md">
+      <nav className="flex h-16 items-center justify-between px-4 sm:px-8" aria-label="Main">
+        <Link href="/" aria-label="ML Study Buddy home">
+          <Logo />
+        </Link>
 
-                    {/* Desktop Navigation */}
-                    <div className="hidden md:flex items-center gap-8">
-                        {navLinks.map((link) => (
-                            <a
-                                key={link.name}
-                                href={link.href}
-                                className="text-sm text-muted-foreground hover:text-foreground transition-colors relative group"
-                            >
-                                {link.name}
-                                <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-foreground transition-all group-hover:w-full" />
-                            </a>
-                        ))}
-                    </div>
+        <div className="hidden items-center gap-1 md:flex">
+          {links.map((l) => (
+            <a key={l.href} href={l.href} className="rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground">
+              {l.name}
+            </a>
+          ))}
+          <ThemeToggle />
+          <Link href="/chat" className="ml-2 inline-flex h-9 items-center rounded-full bg-foreground px-4 text-sm font-medium text-background transition-opacity hover:opacity-90">
+            Start asking
+          </Link>
+        </div>
 
-                    {/* Right Side Actions */}
-                    <div className="flex items-center gap-3">
-                        {/* Theme Toggle */}
-                        <motion.div whileTap={{ scale: 0.95 }}>
-                            <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={toggleTheme}
-                                className="relative overflow-hidden"
-                            >
-                                <motion.div
-                                    initial={false}
-                                    animate={{
-                                        rotate: theme === "dark" ? 0 : 180,
-                                        scale: theme === "dark" ? 1 : 0,
-                                    }}
-                                    transition={{ duration: 0.3 }}
-                                    className="absolute"
-                                >
-                                    <Moon className="h-5 w-5" />
-                                </motion.div>
-                                <motion.div
-                                    initial={false}
-                                    animate={{
-                                        rotate: theme === "light" ? 0 : -180,
-                                        scale: theme === "light" ? 1 : 0,
-                                    }}
-                                    transition={{ duration: 0.3 }}
-                                    className="absolute"
-                                >
-                                    <Sun className="h-5 w-5" />
-                                </motion.div>
-                            </Button>
-                        </motion.div>
+        <div className="flex items-center gap-1 md:hidden">
+          <ThemeToggle />
+          <Button variant="ghost" size="icon" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls="mobile-menu" aria-label={open ? "Close menu" : "Open menu"}>
+            {open ? <IconClose className="h-5 w-5" /> : <IconMenu className="h-5 w-5" />}
+          </Button>
+        </div>
+      </nav>
 
-                        {/* Get Started Button - Desktop */}
-                        <Link href="/chat" className="hidden md:block">
-                            <Button className="rounded-lg px-6">
-                                Get Started →
-                            </Button>
-                        </Link>
-
-                        {/* Mobile Menu Button */}
-                        <Button
-                            variant="ghost"
-                            size="icon"
-                            className="md:hidden"
-                            onClick={() => setMobileMenuOpen(true)}
-                        >
-                            <Menu className="h-5 w-5" />
-                        </Button>
-                    </div>
-                </nav>
-            </header>
-
-            {/* Mobile Menu Drawer */}
-            <AnimatePresence>
-                {mobileMenuOpen && (
-                    <>
-                        {/* Backdrop */}
-                        <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            onClick={() => setMobileMenuOpen(false)}
-                            className="fixed inset-0 bg-black/50 z-50 md:hidden"
-                        />
-
-                        {/* Drawer */}
-                        <motion.div
-                            initial={{ x: "100%" }}
-                            animate={{ x: 0 }}
-                            exit={{ x: "100%" }}
-                            transition={{ type: "spring", damping: 25, stiffness: 200 }}
-                            className="fixed top-0 right-0 bottom-0 w-[280px] bg-background border-l border-border z-50 md:hidden"
-                        >
-                            <div className="flex flex-col h-full">
-                                {/* Header */}
-                                <div className="flex items-center justify-between p-4 border-b border-border">
-                                    <span className="font-semibold">Menu</span>
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        onClick={() => setMobileMenuOpen(false)}
-                                    >
-                                        <X className="h-5 w-5" />
-                                    </Button>
-                                </div>
-
-                                {/* Links */}
-                                <div className="flex-1 py-6 px-4">
-                                    <div className="flex flex-col gap-4">
-                                        {navLinks.map((link, index) => (
-                                            <motion.a
-                                                key={link.name}
-                                                href={link.href}
-                                                initial={{ opacity: 0, x: 20 }}
-                                                animate={{ opacity: 1, x: 0 }}
-                                                transition={{ delay: index * 0.1 }}
-                                                onClick={() => setMobileMenuOpen(false)}
-                                                className="text-lg py-2 text-muted-foreground hover:text-foreground transition-colors"
-                                            >
-                                                {link.name}
-                                            </motion.a>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                {/* Bottom CTA */}
-                                <div className="p-4 border-t border-border">
-                                    <Link href="/chat" onClick={() => setMobileMenuOpen(false)}>
-                                        <Button className="w-full rounded-lg">
-                                            Get Started →
-                                        </Button>
-                                    </Link>
-                                </div>
-                            </div>
-                        </motion.div>
-                    </>
-                )}
-            </AnimatePresence>
-        </>
-    );
+      {open && (
+        <div id="mobile-menu" className="border-t border-border/60 bg-background px-4 py-3 md:hidden">
+          <div className="flex flex-col gap-1">
+            {links.map((l) => (
+              <a key={l.href} href={l.href} onClick={() => setOpen(false)} className="rounded-md px-3 py-3 text-base text-muted-foreground hover:bg-muted hover:text-foreground">
+                {l.name}
+              </a>
+            ))}
+            <Button asChild className="mt-2">
+              <Link href="/chat">Start asking</Link>
+            </Button>
+          </div>
+        </div>
+      )}
+    </header>
+  );
 }

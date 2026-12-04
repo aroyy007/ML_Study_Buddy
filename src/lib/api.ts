@@ -8,9 +8,17 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 // --- Types ---
 
+export interface ApiSource {
+    index: number;
+    title: string;
+    url: string | null;
+    page: number | null;
+    snippet: string;
+}
+
 export interface QueryResponse {
     answer: string;
-    sources: string[];
+    sources: ApiSource[];
 }
 
 export interface HealthResponse {
@@ -21,13 +29,6 @@ export interface HealthResponse {
 
 export interface TranscribeResponse {
     transcription: string;
-}
-
-export interface VoiceQueryResponse {
-    text_response: string;
-    sources: string[];
-    transcribed_question: string;
-    audio_url: string | null;
 }
 
 // --- API Functions ---
@@ -95,32 +96,6 @@ export async function transcribeAudio(audioBlob: Blob): Promise<string> {
 }
 
 /**
- * Send voice query and get response with audio
- */
-export async function voiceQuery(
-    audioBlob: Blob,
-    sessionId: string = 'voice',
-    generateAudio: boolean = true
-): Promise<VoiceQueryResponse> {
-    const formData = new FormData();
-    formData.append('audio', audioBlob, 'recording.wav');
-    formData.append('session_id', sessionId);
-    formData.append('generate_audio', String(generateAudio));
-
-    const response = await fetch(`${API_BASE_URL}/voice-query`, {
-        method: 'POST',
-        body: formData,
-    });
-
-    if (!response.ok) {
-        const errorData = await response.json().catch(() => ({ detail: response.statusText }));
-        throw new Error(errorData.detail || `Voice query failed: ${response.statusText}`);
-    }
-
-    return response.json();
-}
-
-/**
  * Clear a chat session
  */
 export async function clearSession(sessionId: string): Promise<void> {
@@ -137,7 +112,7 @@ export async function clearSession(sessionId: string): Promise<void> {
 
 export interface ImageQueryResponse {
     answer: string;
-    sources: string[];
+    sources: ApiSource[];
     extracted_text: string;
 }
 
@@ -169,12 +144,55 @@ export async function queryWithImage(
 }
 
 /**
- * Get the full URL for an audio file
+ * Stream an answer over Server-Sent Events.
+ * `onSources` fires once (before tokens), `onToken` for each text chunk.
  */
-export function getAudioUrl(audioPath: string): string {
-    if (audioPath.startsWith('http')) {
-        return audioPath;
+export async function streamQuery(
+    question: string,
+    sessionId: string,
+    handlers: {
+        onSources?: (sources: ApiSource[]) => void;
+        onToken: (token: string) => void;
+        signal?: AbortSignal;
     }
-    return `${API_BASE_URL}${audioPath}`;
-}
+): Promise<void> {
+    const response = await fetch(`${API_BASE_URL}/query/stream`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question, session_id: sessionId }),
+        signal: handlers.signal,
+    });
 
+    if (!response.ok || !response.body) {
+        const errorData = await response.json().catch(() => ({ detail: response.statusText }));
+        throw new Error(errorData.detail || `Query failed: ${response.statusText}`);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    const handleEvent = (raw: string) => {
+        let event = 'message';
+        let data = '';
+        for (const line of raw.split('\n')) {
+            if (line.startsWith('event:')) event = line.slice(6).trim();
+            else if (line.startsWith('data:')) data += line.slice(5).trim();
+        }
+        if (!data) return;
+        const payload = JSON.parse(data);
+        if (event === 'sources') handlers.onSources?.(payload);
+        else if (event === 'token') handlers.onToken(payload);
+        else if (event === 'error') throw new Error(payload.detail || 'Stream error');
+    };
+
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split('\n\n');
+        buffer = events.pop() ?? '';
+        events.forEach(handleEvent);
+    }
+    if (buffer.trim()) handleEvent(buffer);
+}

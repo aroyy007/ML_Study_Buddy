@@ -1,60 +1,29 @@
 "use client";
 
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useRef } from "react";
 import { Toaster, toast } from "sonner";
 import { ThemeProvider } from "@/context/ThemeContext";
-import BackgroundRippleEffect from "@/components/BackgroundRippleEffect";
 import Header from "@/components/Header";
 import Sidebar from "@/components/Sidebar";
 import ChatInterface from "@/components/ChatInterface";
 import LoadingSkeleton from "@/components/LoadingSkeleton";
 import { useChatStorage } from "@/hooks/useChatStorage";
 import { Message, Source } from "@/components/MessageBubble";
-import { queryRAG, queryWithImage } from "@/lib/api";
+import { streamQuery, queryWithImage, clearSession, ApiSource } from "@/lib/api";
 
-// Generate AI response using the RAG backend
-const generateAIResponse = async (userMessage: string, sessionId: string): Promise<{ content: string; sources: Source[] }> => {
-    try {
-        const response = await queryRAG(userMessage, sessionId);
+const BACKEND_DOWN_MESSAGE = (question: string) => `⚠️ **Unable to reach the backend**
 
-        // Convert source strings to Source objects
-        const sources: Source[] = response.sources.map((source) => ({
-            title: source,
-            url: source.startsWith('http') ? source : '#',
-            snippet: `Retrieved from: ${source}`,
-        }));
+Please make sure the API is running and reachable (locally: \`cd backend && python run.py\`, with \`GROQ_API_KEY\` set in \`backend/.env\`).
 
-        return {
-            content: response.answer,
-            sources,
-        };
-    } catch (error) {
-        console.error('RAG API error:', error);
+**Your question was:** "${question}"`;
 
-        // Fallback response if API is not available
-        return {
-            content: `⚠️ **Unable to connect to the RAG backend**
-
-The ML RAG System backend is not responding. Please ensure:
-
-1. The Python backend is running at \`http://localhost:8000\`
-2. Run \`cd backend && python run.py\` to start the backend
-3. Check that your GROQ_API_KEY is set in \`backend/.env\`
-
-**Your question was:** "${userMessage}"
-
-Once the backend is running, try your question again!`,
-            sources: [],
-        };
-    }
-};
-
+const toSources = (sources: ApiSource[]): Source[] | undefined =>
+    sources.length > 0 ? sources : undefined;
 
 function MLStudyBuddyApp() {
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [isGenerating, setIsGenerating] = useState(false);
-    const [isVoiceActive, setIsVoiceActive] = useState(false);
 
     const {
         sessions,
@@ -62,55 +31,80 @@ function MLStudyBuddyApp() {
         messages,
         isLoaded,
         createNewChat,
+        ensureSession,
         addMessage,
+        updateLastMessage,
+        removeLastMessages,
         deleteSession,
         selectSession,
     } = useChatStorage();
 
+    const messagesRef = useRef<Message[]>([]);
+    messagesRef.current = messages;
+
     const handleSendMessage = useCallback(
         async (content: string) => {
-            // Create user message
-            const userMessage: Message = {
+            // Resolve the session synchronously so the backend sees a stable, per-chat id
+            const sessionId = ensureSession();
+
+            addMessage({
                 id: `msg-${Date.now()}`,
                 role: "user",
                 content,
                 timestamp: new Date(),
-            };
-
-            addMessage(userMessage);
+            });
             setIsGenerating(true);
 
+            // Empty assistant message that fills in as tokens stream
+            addMessage({
+                id: `msg-${Date.now() + 1}`,
+                role: "assistant",
+                content: "",
+                timestamp: new Date(),
+                isStreaming: true,
+            });
+
+            let text = "";
+            let flushTimer: ReturnType<typeof setTimeout> | null = null;
+            const flush = () => {
+                flushTimer = null;
+                updateLastMessage({ content: text }, false);
+            };
+
             try {
-                // Generate AI response using RAG backend
-                const response = await generateAIResponse(content, currentSessionId || "default");
-
-                const assistantMessage: Message = {
-                    id: `msg-${Date.now() + 1}`,
-                    role: "assistant",
-                    content: response.content,
-                    timestamp: new Date(),
-                    sources: response.sources.length > 0 ? response.sources : undefined,
-                };
-
-                addMessage(assistantMessage);
-                toast.success("Response generated!", {
-                    description: "AI has finished processing your question.",
-                    duration: 2000,
+                await streamQuery(content, sessionId, {
+                    onSources: (sources) => updateLastMessage({ sources: toSources(sources) }, false),
+                    onToken: (token) => {
+                        text += token;
+                        if (!flushTimer) flushTimer = setTimeout(flush, 40);
+                    },
                 });
+                if (flushTimer) clearTimeout(flushTimer);
+                updateLastMessage({ content: text || "_(empty response)_", isStreaming: false });
             } catch (error) {
+                if (flushTimer) clearTimeout(flushTimer);
                 console.error("Error generating response:", error);
-                toast.error("Failed to generate response", {
-                    description: "Please try again.",
+                const reason = error instanceof Error ? error.message : "";
+                const failedToFetch = error instanceof TypeError;
+                updateLastMessage({
+                    content: text
+                        ? `${text}\n\n_(response interrupted)_`
+                        : failedToFetch
+                        ? BACKEND_DOWN_MESSAGE(content)
+                        : `⚠️ ${reason || "Failed to generate a response."}`,
+                    isStreaming: false,
                 });
+                toast.error("Failed to generate response", { description: reason || "Please try again." });
             } finally {
                 setIsGenerating(false);
             }
         },
-        [addMessage, currentSessionId]
+        [ensureSession, addMessage, updateLastMessage]
     );
 
     const handleImageMessage = useCallback(
         async (image: File, question: string) => {
+            const sessionId = ensureSession();
             // Create user message showing they sent an image
             const userContent = question
                 ? `📷 [Image: ${image.name}]\n\n${question}`
@@ -128,7 +122,7 @@ function MLStudyBuddyApp() {
 
             try {
                 // Send image to backend for OCR + RAG query
-                const response = await queryWithImage(image, question, currentSessionId || "default");
+                const response = await queryWithImage(image, question, sessionId);
 
                 // Build response content with extracted text info
                 let content = response.answer;
@@ -136,18 +130,14 @@ function MLStudyBuddyApp() {
                     content = `**Extracted text from image:**\n> ${response.extracted_text.substring(0, 200)}${response.extracted_text.length > 200 ? '...' : ''}\n\n---\n\n${response.answer}`;
                 }
 
-                const sources: Source[] = response.sources.map((source) => ({
-                    title: source,
-                    url: source.startsWith('http') ? source : '#',
-                    snippet: `Retrieved from: ${source}`,
-                }));
+                const sources = toSources(response.sources);
 
                 const assistantMessage: Message = {
                     id: `msg-${Date.now() + 1}`,
                     role: "assistant",
                     content,
                     timestamp: new Date(),
-                    sources: sources.length > 0 ? sources : undefined,
+                    sources,
                 };
 
                 addMessage(assistantMessage);
@@ -164,8 +154,18 @@ function MLStudyBuddyApp() {
                 setIsGenerating(false);
             }
         },
-        [addMessage, currentSessionId]
+        [ensureSession, addMessage]
     );
+
+    const handleRegenerate = useCallback(() => {
+        const list = messagesRef.current;
+        const lastUser = [...list].reverse().find((m) => m.role === "user");
+        if (!lastUser) return;
+        // Remove the old answer and the question, then ask again so nothing is duplicated
+        const last = list[list.length - 1];
+        removeLastMessages(last.role === "assistant" ? 2 : 1);
+        handleSendMessage(lastUser.content);
+    }, [removeLastMessages, handleSendMessage]);
 
     const handleNewChat = useCallback(() => {
         createNewChat();
@@ -184,6 +184,7 @@ function MLStudyBuddyApp() {
     const handleDeleteSession = useCallback(
         (id: string) => {
             deleteSession(id);
+            clearSession(id).catch(() => {});
             toast.info("Conversation deleted");
         },
         [deleteSession]
@@ -198,47 +199,38 @@ function MLStudyBuddyApp() {
     }
 
     return (
-        <div className="relative min-h-screen overflow-hidden">
-            <BackgroundRippleEffect voiceActive={isVoiceActive} />
+        <div className="flex h-dvh flex-col bg-background">
+            <Header
+                onMenuClick={() => setSidebarOpen(true)}
+                sidebarCollapsed={sidebarCollapsed}
+                onToggleSidebar={handleToggleSidebar}
+            />
 
-            <div className="relative z-10 flex flex-col h-screen">
-                <Header
-                    onMenuClick={() => setSidebarOpen(true)}
-                    sidebarCollapsed={sidebarCollapsed}
-                    onToggleSidebar={handleToggleSidebar}
+            <div className="flex min-h-0 flex-1">
+                <Sidebar
+                    isOpen={sidebarOpen}
+                    onClose={() => setSidebarOpen(false)}
+                    sessions={sessions}
+                    currentSessionId={currentSessionId}
+                    onNewChat={handleNewChat}
+                    onSelectSession={handleSelectSession}
+                    onDeleteSession={handleDeleteSession}
+                    isCollapsed={sidebarCollapsed}
                 />
 
-                <div className="flex flex-1 overflow-hidden pt-16">
-                    <Sidebar
-                        isOpen={sidebarOpen}
-                        onClose={() => setSidebarOpen(false)}
-                        sessions={sessions}
-                        currentSessionId={currentSessionId}
-                        onNewChat={handleNewChat}
-                        onSelectSession={handleSelectSession}
-                        onDeleteSession={handleDeleteSession}
-                        isCollapsed={sidebarCollapsed}
+                <main className="min-w-0 flex-1">
+                    <ChatInterface
+                        sessionId={currentSessionId}
+                        messages={messages}
+                        onSendMessage={handleSendMessage}
+                        onSendImageMessage={handleImageMessage}
+                        onRegenerate={handleRegenerate}
+                        isGenerating={isGenerating}
                     />
-
-                    <main className="flex-1 overflow-hidden">
-                        <ChatInterface
-                            sessionId={currentSessionId}
-                            messages={messages}
-                            onSendMessage={handleSendMessage}
-                            onSendImageMessage={handleImageMessage}
-                            isGenerating={isGenerating}
-                            onVoiceActiveChange={setIsVoiceActive}
-                        />
-                    </main>
-                </div>
+                </main>
             </div>
 
-            <Toaster
-                position="top-right"
-                toastOptions={{
-                    className: "bg-background border-border text-foreground",
-                }}
-            />
+            <Toaster position="top-right" />
         </div>
     );
 }

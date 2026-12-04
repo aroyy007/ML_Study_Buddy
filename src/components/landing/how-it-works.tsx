@@ -1,105 +1,48 @@
-"use client";
-
-import React from "react";
-import { motion } from "framer-motion";
-import { useInView } from "react-intersection-observer";
-import { MessageSquare, Brain, FileText, Headphones } from "lucide-react";
+import Link from "next/link";
 
 const steps = [
-    {
-        number: "01",
-        icon: MessageSquare,
-        title: "Ask Your Question",
-        description: "Type or speak your ML question naturally",
-    },
-    {
-        number: "02",
-        icon: Brain,
-        title: "AI Processes with RAG",
-        description: "Searches knowledge base for accurate answers",
-    },
-    {
-        number: "03",
-        icon: FileText,
-        title: "Get Detailed Response",
-        description: "Receive explanation with sources and code examples",
-    },
-    {
-        number: "04",
-        icon: Headphones,
-        title: "Listen & Learn",
-        description: "Optional audio playback with voice synthesis",
-    },
+  {
+    title: "You ask",
+    body: "Type a question, speak it, or upload a photo. Follow-ups use the conversation so far.",
+  },
+  {
+    title: "It finds the passages",
+    body: "Your question is matched against 61,000+ passages from ML textbooks and papers, and the closest few are pulled up.",
+  },
+  {
+    title: "You get a cited answer",
+    body: "The answer is written from those passages, with a numbered citation on each claim. If the sources don't cover it, it says so.",
+  },
 ];
 
 export default function HowItWorks() {
-    const { ref, inView } = useInView({
-        triggerOnce: true,
-        threshold: 0.1,
-    });
+  return (
+    <section id="how-it-works" className="border-t border-border">
+      <div className="px-4 py-20 sm:px-8 lg:py-28">
+        <h2 className="max-w-[22ch] text-balance text-3xl font-semibold sm:text-4xl">From question to checkable answer in three steps</h2>
 
-    return (
-        <section id="how-it-works" className="relative py-24 px-4 bg-background overflow-hidden">
-            <div className="max-w-7xl mx-auto">
-                {/* Section Header */}
-                <motion.div
-                    ref={ref}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={inView ? { opacity: 1, y: 0 } : {}}
-                    transition={{ duration: 0.6 }}
-                    className="text-center mb-20"
-                >
-                    <h2 className="text-3xl md:text-4xl font-bold mb-4">
-                        How It Works
-                    </h2>
-                    <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-                        Four simple steps to accelerate your learning
-                    </p>
-                </motion.div>
+        <ol className="mt-12 grid gap-px overflow-hidden rounded-2xl border border-border bg-border md:grid-cols-3">
+          {steps.map((s, i) => (
+            <li key={s.title} className="bg-card p-6 sm:p-8">
+              <span className="font-display text-4xl font-semibold text-muted-foreground/60" aria-hidden>
+                {i + 1}
+              </span>
+              <h3 className="mt-4 text-xl font-semibold">{s.title}</h3>
+              <p className="mt-2 leading-relaxed text-muted-foreground">{s.body}</p>
+            </li>
+          ))}
+        </ol>
 
-                {/* Steps */}
-                <div className="relative">
-                    {/* Connection Line - Desktop */}
-                    <div className="hidden lg:block absolute top-1/2 left-0 right-0 h-0.5 bg-border -translate-y-1/2" />
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-4">
-                        {steps.map((step, index) => (
-                            <motion.div
-                                key={step.number}
-                                initial={{ opacity: 0, y: 30 }}
-                                animate={inView ? { opacity: 1, y: 0 } : {}}
-                                transition={{ duration: 0.5, delay: index * 0.15 }}
-                                className="relative flex flex-col items-center text-center"
-                            >
-                                {/* Step Number Background */}
-                                <div className="absolute -top-4 text-[120px] font-bold text-foreground/5 leading-none pointer-events-none select-none">
-                                    {step.number}
-                                </div>
-
-                                {/* Icon Circle */}
-                                <div className="relative z-10 w-20 h-20 rounded-full bg-background border-2 border-border flex items-center justify-center mb-6 shadow-lg">
-                                    <step.icon className="w-8 h-8 text-foreground" />
-                                </div>
-
-                                {/* Content */}
-                                <h3 className="text-xl font-semibold mb-2">{step.title}</h3>
-                                <p className="text-muted-foreground max-w-xs">
-                                    {step.description}
-                                </p>
-
-                                {/* Mobile connector dots */}
-                                {index < steps.length - 1 && (
-                                    <div className="flex flex-col items-center gap-1 my-6 lg:hidden">
-                                        {[...Array(3)].map((_, i) => (
-                                            <div key={i} className="w-1.5 h-1.5 rounded-full bg-border" />
-                                        ))}
-                                    </div>
-                                )}
-                            </motion.div>
-                        ))}
-                    </div>
-                </div>
-            </div>
-        </section>
-    );
+        <div className="mt-14 flex flex-col items-start justify-between gap-6 rounded-2xl bg-foreground px-6 py-10 text-background sm:flex-row sm:items-center sm:px-10">
+          <div>
+            <h2 className="text-2xl font-semibold sm:text-3xl">Got a concept that won't click?</h2>
+            <p className="mt-1.5 opacity-85">Ask it now and check the sources.</p>
+          </div>
+          <Link href="/chat" className="inline-flex h-12 shrink-0 items-center rounded-full bg-background px-6 text-[15px] font-medium text-foreground transition-opacity hover:opacity-90">
+            Start asking
+          </Link>
+        </div>
+      </div>
+    </section>
+  );
 }
