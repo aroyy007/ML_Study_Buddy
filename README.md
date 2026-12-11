@@ -1,384 +1,195 @@
-# ML Study Buddy - AI-Powered Machine Learning Assistant
+<div align="center">
 
-A comprehensive Retrieval-Augmented Generation (RAG) system designed to help students master machine learning concepts through intelligent document retrieval, voice interaction, and fine-tuned embeddings.
+# ML Study Buddy
 
-## 🌟 Overview
+**Machine learning answers you can check.**
+Ask by text, voice or photo. Every answer cites the textbook or paper it came from.
 
-ML Study Buddy is a full-stack application that combines a **Next.js frontend** with a **FastAPI backend** to create an intelligent study companion. The system uses advanced RAG techniques with fine-tuned embeddings to provide accurate, contextual answers to machine learning questions.
+[**Live app**](https://ml-study-buddy.vercel.app) · [API health](https://ar-ray007-ml-study-buddy.hf.space/health) · [Report a bug](https://github.com/aroyy007/ML_Study_Buddy/issues)
 
-### Key Features
+![Next.js](https://img.shields.io/badge/Next.js-15-191C20?logo=nextdotjs&logoColor=F3F6F4)
+![React](https://img.shields.io/badge/React-19-191C20?logo=react&logoColor=F3F6F4)
+![FastAPI](https://img.shields.io/badge/FastAPI-backend-191C20?logo=fastapi&logoColor=F3F6F4)
+![LangChain](https://img.shields.io/badge/LangChain-RAG-191C20?logo=langchain&logoColor=F3F6F4)
+![Groq](https://img.shields.io/badge/Groq-inference-191C20)
+![License](https://img.shields.io/badge/license-MIT-191C20)
 
-- 📚 **Intelligent Document Processing**: Supports PDFs, images, and web content with OCR capabilities
-- 🎤 **Voice Interaction**: Speech-to-text and text-to-speech for hands-free learning
-- 🎯 **Fine-Tuned Embeddings**: Custom embedding models optimized for ML domain
-- 📊 **Performance Evaluation**: Comprehensive metrics (Recall@K, MRR, NDCG)
-- 🌐 **Modern Web Interface**: Responsive React UI with real-time chat
-- 🚀 **Production Ready**: Frontend deployed on Vercel
+<img src="docs/workflow.gif" alt="Animated walkthrough: landing page, asking a question, streamed answer with numbered citations and sources" width="860">
 
-## 🏗️ Architecture
+</div>
 
-```
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│   Frontend      │    │    Backend      │    │   AI Services   │
-│   (Next.js)     │◄──►│   (FastAPI)     │◄──►│   (Groq/HF)     │
-│                 │    │                 │    │                 │
-│ • React UI      │    │ • RAG Pipeline  │    │ • gpt-oss-120b  │
-│ • Voice Input   │    │ • Vector Store  │    │ • Whisper STT   │
-│ • Chat Interface│    │ • Vision Input  │    │ • Llama 4 Vision│
-│ • File Upload   │    │ • SSE Streaming │    │ • (all on Groq) │
-└─────────────────┘    └─────────────────┘    └─────────────────┘
-```
+## What it does
 
-## 📊 RAG Pipeline
+ML Study Buddy is a retrieval-augmented (RAG) study assistant. It searches a library of **61,242 passages** from machine learning textbooks and papers, then writes an answer that points back to the passages it used.
 
-### 1. Document Ingestion
-```
-Raw Documents → Text Extraction → Chunking → Embedding → Vector Store
-     ↓              ↓              ↓          ↓           ↓
-• PDFs         • PyMuPDF      • 1000 chars • HuggingFace • FAISS
-• Images       • TrOCR        • 200 overlap • all-MiniLM  • Index
-• Web Pages    • BeautifulSoup• Recursive   • L6-v2       • Persist
-```
+- **Cited answers.** Numbered chips like `[1]` link to the exact source, with title, page and snippet.
+- **Three ways to ask.** Type, speak (Whisper speech-to-text), or upload a photo of notes or a diagram.
+- **Streaming.** Sources arrive first, then the answer streams in word by word.
+- **Follow-ups that work.** Each chat keeps recent history, and follow-up questions are rewritten into standalone searches.
+- **Read aloud, copy, try again.** Per-answer actions, plus saved chat history in the browser.
+- **Light and dark.** Monochrome design in Frost Black `#191C20` and `#F3F6F4`.
 
-### 2. Query Processing
-```
-User Query → Embedding → Similarity Search → Context Retrieval → LLM Generation
-    ↓           ↓            ↓                 ↓               ↓
-• Text/Voice • Same Model  • Top-K Results  • Relevant Docs • Groq Llama
-• Image OCR  • as Docs     • Cosine Sim     • Metadata      • 3.3 70B
-```
+## How it works
 
-### 3. Fine-Tuning Pipeline (v2.0)
-```
-Documents → Synthetic Queries → Training Pairs → Contrastive Learning → Fine-tuned Model
-    ↓            ↓                 ↓               ↓                    ↓
-• Chunks    • Groq LLM        • (Q, Doc+, Doc-) • MultipleNegatives  • Better Retrieval
-• Metadata  • 3 per doc       • Hard Negatives  • RankingLoss        • +15-25% metrics
-```
+<div align="center">
+<img src="docs/landing.png" alt="Landing page" width="48%"> <img src="docs/chat.png" alt="Chat page with a cited answer" width="48%">
+</div>
 
-## 🛠️ Technology Stack
-
-### Frontend (Next.js 15)
-- **Framework**: Next.js 15 with App Router
-- **UI**: React 19, Tailwind CSS, Radix UI
-- **Animations**: Framer Motion
-- **State**: React Hooks, Context API
-- **Voice**: Web Speech API, MediaRecorder
-- **Deployment**: Vercel
-
-### Backend (Python FastAPI)
-- **Framework**: FastAPI with Uvicorn
-- **RAG**: LangChain, FAISS, HuggingFace
-- **LLM**: Groq (`openai/gpt-oss-120b`, configurable via `LLM_MODEL`)
-- **Embeddings**: sentence-transformers/all-MiniLM-L6-v2
-- **Vision/OCR**: Groq-hosted Llama 4 Scout (`VISION_MODEL`)
-- **Voice**: Groq-hosted Whisper (`whisper-large-v3-turbo`); spoken replies use the browser's Web Speech API
-- **Deployment**: Local or cloud hosting
-
-### AI Models Used
-
-| Component | Model | Purpose | Why This Model |
-|-----------|-------|---------|----------------|
-| **LLM** | gpt-oss-120b (Groq) | Answer generation | Fast inference, high quality, free tier |
-| **Embeddings** | all-MiniLM-L6-v2 | Document/query encoding | Balanced speed/quality, 384 dimensions |
-| **STT** | Whisper large-v3-turbo (Groq) | Speech transcription | Hosted, no local model to load |
-| **Vision** | Llama 4 Scout (Groq) | Reading text/diagrams in images | Replaces TrOCR; handles full pages |
-
-## 📁 Project Structure
-
-```
-ml-study-buddy/
-├── 📁 frontend/
-│   ├── 📁 src/
-│   │   ├── 📁 app/                 # Next.js App Router
-│   │   │   ├── layout.tsx          # Root layout
-│   │   │   ├── page.tsx            # Landing page
-│   │   │   └── chat/               # Chat interface
-│   │   ├── 📁 components/          # React components
-│   │   │   ├── ChatInterface.tsx   # Main chat UI
-│   │   │   ├── ChatInput.tsx       # Input with voice/file
-│   │   │   ├── MessageBubble.tsx   # Message display
-│   │   │   ├── VoiceResponseOrb.tsx# Voice visualization
-│   │   │   └── ui/                 # Reusable UI components
-│   │   ├── 📁 lib/
-│   │   │   ├── api.ts              # Backend API calls
-│   │   │   └── utils.ts            # Utilities
-│   │   └── 📁 hooks/               # Custom React hooks
-│   ├── package.json                # Dependencies
-│   └── tailwind.config.js          # Styling config
-│
-├── 📁 backend/
-│   ├── main.py                     # FastAPI app entry
-│   ├── config.py                   # Configuration
-│   ├── 📁 rag/
-│   │   ├── chain.py                # RAG chain logic
-│   │   └── vector_store.py         # FAISS management
-│   ├── 📁 voice/
-│   │   └── stt.py                  # Speech-to-text (Groq Whisper)
-│   ├── 📁 vision/
-│   │   └── extractor.py            # Image understanding (Groq vision)
-│   ├── 📁 eval/
-│   │   ├── golden_set.json         # 30 ML questions + expected keywords
-│   │   └── run_eval.py             # Retrieval hit rate / citation check
-│   ├── 📁 faiss_index/             # Vector database
-│   └── requirements.txt            # Python dependencies
-│
-└── 📁 notebook/
-    ├── ML_RAG_System_v1_0.ipynb    # Complete RAG system
-    └── ML_RAG_System_v2_FineTuned.ipynb # Fine-tuning pipeline
-```
-
-## 🔄 Data Flow
-
-### 1. Document Processing Flow
 ```mermaid
-graph TD
-    A[Upload Document] --> B{File Type?}
-    B -->|PDF| C[PyMuPDF Extract]
-    B -->|Image| D[Vision model extract]
-    B -->|URL| E[Web Scrape]
-    C --> F[Text Chunking]
-    D --> F
-    E --> F
-    F --> G[Generate Embeddings]
-    G --> H[Store in FAISS]
-    H --> I[Update Index]
+flowchart LR
+    U([Student]) -->|text| Q[Question]
+    U -->|voice| W[Whisper STT]
+    U -->|photo| V[Vision model]
+    W --> Q
+    V --> Q
+    Q --> C[Condense follow-up<br/>using chat history]
+    C --> E[Embed query<br/>all-MiniLM-L6-v2]
+    E --> F[(FAISS index<br/>61,242 passages)]
+    F -->|top-K passages| P[Numbered context]
+    P --> L[gpt-oss-120b on Groq]
+    L -->|SSE: sources, token, done| UI[Chat UI<br/>citation chips]
 ```
 
-### 2. Query Processing Flow
-```mermaid
-graph TD
-    A[User Query] --> B{Input Type?}
-    B -->|Text| C[Direct Processing]
-    B -->|Voice| D[Whisper STT]
-    B -->|Image| E[Vision model + Query]
-    C --> F[Embed Query]
-    D --> F
-    E --> F
-    F --> G[FAISS Search]
-    G --> H[Retrieve Top-K Docs]
-    H --> I[Format Context]
-    I --> J[Groq LLM]
-    J --> K[Generate Response]
-    K --> L{Voice Response?}
-    L -->|Yes| M[SpeechT5 TTS]
-    L -->|No| N[Return Text]
-    M --> N
-```
+1. **Input.** Voice is transcribed with Groq Whisper; images are read by a Groq vision model, so everything becomes a text question.
+2. **Condense.** A follow-up such as "why does that happen?" is rewritten into a standalone question using the last 6 turns.
+3. **Retrieve.** The question is embedded and matched against the FAISS index.
+4. **Generate.** The LLM answers only from the numbered passages and cites them as `[n]`.
+5. **Stream.** The API sends `sources`, then `token` events, then `done` over Server-Sent Events. The UI turns `[n]` into clickable chips.
 
-### 3. Fine-Tuning Flow (v2.0)
-```mermaid
-graph TD
-    A[Existing Documents] --> B[Generate Synthetic Queries]
-    B --> C[Create Training Pairs]
-    C --> D[Mine Hard Negatives]
-    D --> E[Contrastive Learning]
-    E --> F[Fine-tuned Embeddings]
-    F --> G[Rebuild FAISS Index]
-    G --> H[Evaluate Performance]
-    H --> I[Deploy if Better]
-```
+## Tech stack
 
-## 🚀 Quick Start
+| Layer | Tools |
+|---|---|
+| Frontend | Next.js 15 (App Router, Turbopack), React 19, Tailwind CSS v4, Radix UI, Font Awesome Free icons |
+| Backend | FastAPI, Uvicorn, LangChain (LCEL), FAISS |
+| Models | `openai/gpt-oss-120b` (answers), `whisper-large-v3-turbo` (speech), `qwen/qwen3.8-27b` (images), `all-MiniLM-L6-v2` (embeddings) |
+| Hosting | Vercel (frontend), Hugging Face Spaces with Docker (backend) |
 
-### Prerequisites
-- Node.js 18+
-- Python 3.9+
-- Groq API Key (free at [console.groq.com](https://console.groq.com))
+Model names are set with environment variables, so you can swap them without code changes.
 
-### 1. Clone Repository
-```bash
-git clone https://github.com/aroyy007/ml-study-buddy.git
-cd ml-study-buddy
-```
+## Retrieval quality
 
-### 2. Backend Setup
+Fine-tuning the embeddings with synthetic queries and contrastive learning improved retrieval on a held-out set (`notebook/ML_RAG_System_v2_FineTuned.ipynb`):
+
+| Metric @5 | Baseline | Fine-tuned | Change |
+|---|---|---|---|
+| Recall | 0.227 | 0.413 | +82% |
+| MRR | 0.160 | 0.258 | +62% |
+| NDCG | 0.177 | 0.296 | +68% |
+
+The deployed index uses the base `all-MiniLM-L6-v2` model. For a quick check after any change, run the golden-set eval (30 questions):
+
 ```bash
 cd backend
-pip install -r requirements.txt
-cp .env.example .env
-# Edit .env with your GROQ_API_KEY
-python run.py
+python eval/run_eval.py             # retrieval hit rate, free
+python eval/run_eval.py --answers   # also checks answers cite sources (uses Groq quota)
 ```
 
-### 3. Frontend Setup
+## Quick start
+
+**You need:** Node.js 18+, Python 3.9+, and a free [Groq API key](https://console.groq.com).
+
 ```bash
-cd ../
+git clone https://github.com/aroyy007/ML_Study_Buddy.git
+cd ML_Study_Buddy
+```
+
+**Backend** (http://localhost:8000, docs at `/docs`)
+
+```bash
+cd backend
+python3 -m venv venv
+./venv/bin/pip install -r requirements.txt
+cp .env.example .env        # then set GROQ_API_KEY
+./venv/bin/python run.py
+```
+
+**Frontend** (http://localhost:3000), in a second terminal from the project root
+
+```bash
 npm install
 npm run dev
 ```
 
-### 4. Access Application
-- Frontend: http://localhost:3000
-- Backend API: http://localhost:8000
-- API Docs: http://localhost:8000/docs
+## Configuration
 
-## 📈 Performance Metrics
+Backend settings live in `backend/.env` (see `backend/.env.example`):
 
-### Baseline vs Fine-Tuned Embeddings
+| Variable | Purpose | Default |
+|---|---|---|
+| `GROQ_API_KEY` | Groq access (required) | none |
+| `LLM_MODEL` | Answer model | `openai/gpt-oss-120b` |
+| `WHISPER_MODEL` | Speech-to-text | `whisper-large-v3-turbo` |
+| `VISION_MODEL` | Image reading | `qwen/qwen3.8-27b` |
+| `ALLOWED_ORIGINS` | Frontend URLs allowed by CORS (comma separated) | `http://localhost:3000` |
+| `ADMIN_TOKEN` | Enables `POST /upload` when set | empty (disabled) |
+| `RATE_LIMIT_PER_MINUTE` | Per-IP limit on question endpoints | `30` |
 
-| Metric | Baseline | Fine-tuned | Improvement |
-|--------|----------|------------|-------------|
-| **Recall@5** | 0.60 | 0.75-0.82 | +15-22% |
-| **MRR@5** | 0.40 | 0.55-0.65 | +15-25% |
-| **NDCG@5** | 0.45 | 0.60-0.70 | +15-25% |
+The frontend reads `NEXT_PUBLIC_API_URL` (defaults to `http://localhost:8000`).
 
-### Evaluation Metrics Explained
+## API
 
-- **Recall@K**: Fraction of queries where relevant document appears in top-K results
-- **MRR (Mean Reciprocal Rank)**: Average of 1/rank of first relevant document
-- **NDCG@K**: Normalized Discounted Cumulative Gain, considers ranking quality
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/health` | Status and index state |
+| `POST` | `/query` | Question in, answer and numbered sources out |
+| `POST` | `/query/stream` | Same, streamed over SSE (`sources`, `token`, `done`, `error`) |
+| `POST` | `/query-image` | Photo plus optional question |
+| `POST` | `/transcribe` | Audio to text |
+| `POST` | `/upload` | Add a PDF (needs `X-Admin-Token`) |
+| `DELETE` | `/session/{id}` | Clear a chat's history |
 
-## 🎯 Fine-Tuning Process
-
-### Why Fine-Tune Embeddings?
-
-1. **Domain Adaptation**: Generic embeddings may not capture ML-specific relationships
-2. **Improved Retrieval**: Better semantic understanding of ML concepts
-3. **Query-Document Alignment**: Learns to match student questions with relevant content
-
-### Fine-Tuning Pipeline
-
-1. **Synthetic Data Generation**
-   - Use Groq LLM to generate 3 queries per document chunk
-   - Create (query, positive_document) pairs
-   - Generate ~1500 training examples
-
-2. **Contrastive Learning**
-   - MultipleNegativesRankingLoss (InfoNCE)
-   - In-batch negatives for efficiency
-   - Hard negative mining from existing index
-
-3. **Model Training**
-   - Base: sentence-transformers/all-MiniLM-L6-v2
-   - 3 epochs, batch size 16, learning rate 2e-5
-   - Warmup steps: 100
-
-4. **Evaluation & Deployment**
-   - Compare metrics on held-out test set
-   - Rebuild FAISS index with fine-tuned embeddings
-   - A/B test in production
-
-## 🔧 API Endpoints
-
-### Core Endpoints
-- `GET /health` - System health check
-- `POST /query` - Text-based RAG query (answer + numbered sources)
-- `POST /query/stream` - Same, streamed over Server-Sent Events (`sources`, `token`, `done`)
-- `POST /query-image` - Image (vision model) + optional question
-- `POST /transcribe` - Audio transcription
-- `POST /upload` - PDF upload, **requires `X-Admin-Token`** (disabled unless `ADMIN_TOKEN` is set)
-- `DELETE /session/{id}` - Clear chat session
-
-### Request/Response Examples
-
-#### Text Query
 ```bash
-curl -X POST "http://localhost:8000/query" \
+curl -N -X POST http://localhost:8000/query/stream \
   -H "Content-Type: application/json" \
-  -d '{"question": "What is gradient descent?", "session_id": "user123"}'
+  -d '{"question": "What is gradient descent?", "session_id": "demo"}'
 ```
 
-#### Streaming Query
-```bash
-curl -N -X POST "http://localhost:8000/query/stream" \
-  -H "Content-Type: application/json" \
-  -d '{"question": "What is gradient descent?", "session_id": "user123"}'
+## Deployment
+
+**Backend on Hugging Face Spaces (Docker).** Create a Docker Space and upload `Dockerfile`, `app.py`, `requirements-hf.txt`, `README-HF.md` and `backend/` (with `backend/faiss_index/`). In **Settings → Variables and secrets** set `GROQ_API_KEY`, `ALLOWED_ORIGINS` (your frontend URL, required), `LLM_MODEL`, `VISION_MODEL`, and optionally `ADMIN_TOKEN`.
+
+**Frontend on Vercel.** Import the repo and set `NEXT_PUBLIC_API_URL` to your Space URL. Merging to `main` deploys.
+
+Free Spaces sleep after about 48 hours without traffic. A monitor that pings `/health` every few minutes keeps it awake.
+
+## Project structure
+
+```
+├── src/                      Next.js app
+│   ├── app/                  Landing page, /chat, layout, theme
+│   ├── components/           Chat UI, landing sections, icons, brand
+│   ├── hooks/useChatStorage  Saved chats
+│   └── lib/api.ts            Streaming client
+├── backend/
+│   ├── main.py               FastAPI routes, CORS, rate limiting
+│   ├── config.py             Settings from environment
+│   ├── rag/chain.py          Condense, retrieve, generate, stream
+│   ├── voice/stt.py          Whisper speech-to-text
+│   ├── vision/extractor.py   Image reading
+│   ├── eval/                 Golden set and eval script
+│   ├── tests/                API and chain tests
+│   └── faiss_index/          Vector index
+├── notebook/                 RAG build and embedding fine-tuning
+├── Dockerfile, app.py        Hugging Face Space entry
+└── docs/                     README images
 ```
 
-## 🌐 Deployment
+## Security notes
 
-### Backend (Hugging Face Spaces)
+- CORS only allows the origins in `ALLOWED_ORIGINS`; question and transcription endpoints are rate limited per IP.
+- `/upload` is off unless `ADMIN_TOKEN` is set.
+- The FAISS index loads with `allow_dangerous_deserialization=True` (pickle). Only load an `index.pkl` you built yourself.
+- Answers can be wrong. Check the cited sources.
 
-1. **Create Space** at [huggingface.co/spaces](https://huggingface.co/spaces)
-   - Choose **Docker** SDK
-   - Hardware: CPU Basic (free) or GPU for faster inference
+## Contributing
 
-2. **Upload Files**:
-   ```
-   app.py                 # Thin entry point; the API lives in backend/main.py
-   Dockerfile             # Docker configuration
-   requirements-hf.txt    # Python dependencies
-   README.md              # Readme for HF Space
-   backend/               # Backend modules
-   backend/faiss_index/   # Pre-built vector index (Git LFS)
-   ```
+Fork, create a branch, commit, and open a pull request. Run `npm run lint` and `backend/venv/bin/python -m pytest backend/tests` first.
 
-3. **Set Secrets** (Settings → Repository secrets):
-   - `GROQ_API_KEY` - Your Groq API key
-   - `ALLOWED_ORIGINS` - your frontend origin, e.g. `https://your-app.vercel.app` (**required**; CORS no longer allows `*`)
-   - `ADMIN_TOKEN` - optional, enables `POST /upload`
-   - Variables (not secrets): `LLM_MODEL`, `RATE_LIMIT_PER_MINUTE`
+## License
 
-4. **Your API URL**: `https://YOUR-USERNAME-your-space-name.hf.space`
+MIT. See [LICENSE](LICENSE).
 
-### Backend (Local Development)
-```bash
-cd backend
-pip install -r requirements.txt
-python run.py
-```
+## Acknowledgments
 
-### Frontend (Vercel)
-```bash
-# Deploy to Vercel
-vercel --prod
-# Set environment variable to your HF Space URL
-vercel env add NEXT_PUBLIC_API_URL
-```
-
-## 🧪 Development & Testing
-
-### Running Jupyter Notebooks
-```bash
-# Install Jupyter
-pip install jupyter
-
-# Run v1.0 (Complete RAG System)
-jupyter notebook notebook/ML_RAG_System_v1_0.ipynb
-
-# Run v2.0 (Fine-Tuning Pipeline)
-jupyter notebook notebook/ML_RAG_System_v2_FineTuned.ipynb
-```
-
-### Evaluating retrieval quality
-```bash
-cd backend
-python eval/run_eval.py            # retrieval hit rate only (free)
-python eval/run_eval.py --answers  # also checks answers cite [n] sources (uses Groq quota)
-```
-Re-run after changing the model, embeddings, chunking or prompt.
-
-### Security notes
-- CORS is limited to `ALLOWED_ORIGINS`; `/query*` and `/transcribe` are rate limited per IP.
-- The FAISS index is loaded with `allow_dangerous_deserialization=True` (pickle). Only load an `index.pkl` you built yourself.
-
-### Testing the System
-1. **Health Check**: Verify backend is running
-2. **Document Upload**: Test PDF/image processing
-3. **Text Queries**: Test RAG responses
-4. **Voice Features**: Test STT/TTS pipeline
-5. **Fine-Tuning**: Run evaluation metrics
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit changes (`git commit -m 'Add amazing feature'`)
-4. Push to branch (`git push origin feature/amazing-feature`)
-5. Open Pull Request
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## 🙏 Acknowledgments
-
-- **Groq** for fast LLM inference
-- **HuggingFace** for open-source models
-- **LangChain** for RAG framework
-- **FAISS** for efficient vector search
-- **Next.js** and **FastAPI** for modern web development
-
-
----
+[Groq](https://groq.com) for fast inference, [Hugging Face](https://huggingface.co) for models and hosting, [LangChain](https://www.langchain.com), [FAISS](https://github.com/facebookresearch/faiss), [Next.js](https://nextjs.org) and [FastAPI](https://fastapi.tiangolo.com). Icons by [Font Awesome Free](https://fontawesome.com) (CC BY 4.0).
